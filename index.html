@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For Bani, my world</title>
+<meta name="claude:search" content="An animated love and apology letter. A dot-matrix autumn scene with a swing, falling leaves and sparkling lake plays behind code-style typed text. Press play to watch the message type out, then replay it. Similar to a retro LED-dot art piece or a typographic love letter.">
+
+<style>
+  :root{
+    --ink:#1b0f08; --paper:#f6e3c0; --amber:#ff9a3c; --rose:#ff6f7d; --moss:#b9c46a; --lake:#6fc3e0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--ink);color:var(--paper);overflow:hidden;
+    font-family:"JetBrains Mono","SF Mono",Menlo,Consolas,monospace}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;top:max(14px,env(safe-area-inset-top));right:16px;font-size:13px;opacity:.9;
+    text-shadow:0 1px 4px #000}
+  #foot{position:fixed;left:16px;bottom:max(12px,env(safe-area-inset-bottom));font-size:12px;opacity:.85;
+    text-shadow:0 1px 4px #000;line-height:1.6}
+  #stage{position:fixed;left:0;right:0;bottom:0;padding:0 clamp(18px,5vw,64px) 84px;
+    background:linear-gradient(to top,rgba(20,10,4,.88) 0%,rgba(20,10,4,.6) 55%,transparent 100%);
+    padding-top:120px;min-height:46%;display:flex;flex-direction:column;justify-content:flex-end}
+  #term{margin:0;white-space:pre-wrap;font:inherit;font-size:clamp(14px,2.1vw,22px);line-height:1.65;
+    text-shadow:0 2px 8px #000}
+  #term.big{font-size:clamp(22px,4.6vw,52px);line-height:1.25;font-weight:700;letter-spacing:-.01em;color:#fff3dc}
+  .k{color:var(--rose)} .s{color:var(--amber)} .c{color:#b79c7e} .n{color:var(--lake)}
+  .caret{display:inline-block;width:.55em;height:1.05em;background:var(--amber);vertical-align:-.15em;
+    animation:b 1s steps(1) infinite}
+  @keyframes b{50%{opacity:0}}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:22px;background:rgba(20,10,4,.82);z-index:5;text-align:center;padding:24px;transition:opacity .8s}
+  #start.gone{opacity:0;pointer-events:none}
+  #start h1{margin:0;font-size:clamp(28px,6vw,60px);letter-spacing:-.02em}
+  button{font:inherit;font-size:16px;color:var(--ink);background:var(--amber);border:0;padding:13px 26px;
+    border-radius:4px;cursor:pointer}
+  button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+  #replay{position:fixed;right:16px;bottom:max(12px,env(safe-area-inset-bottom));display:none;z-index:4;
+    background:transparent;color:var(--paper);border:1px solid var(--paper);padding:8px 16px;font-size:13px}
+  @media (prefers-reduced-motion:reduce){.caret{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-hidden="true"></canvas>
+<div id="hud">● t <span id="t">00.00</span>s</div>
+<div id="foot">@for.bani<br>autumn &nbsp; sparkles <span id="sp">0</span> &nbsp; leaves <span id="lv">0</span> &nbsp; swing <span id="sw">0</span>°</div>
+<div id="stage" aria-live="polite"><pre id="term"></pre></div>
+<button id="replay">replay</button>
+<div id="start">
+  <h1>Bani, this one is for you.</h1>
+  <button id="go">Press play</button>
+</div>
+
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const off = document.createElement('canvas'), o = off.getContext('2d', {willReadFrequently:true});
+  let cols, rows, cell, k, W;
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+  const blobs = Array.from({length:170}, () => ({x:rnd(), y:rnd()**1.6*0.34, r:3+rnd()*7, h:18+rnd()*22, l:35+rnd()*30, p:rnd()*6}));
+  const strands = Array.from({length:60}, () => ({x:rnd()*0.42, len:14+rnd()*30, p:rnd()*6, h:20+rnd()*16}));
+  const leaves = Array.from({length:27}, () => ({x:rnd(), y:rnd(), s:.04+rnd()*.05, p:rnd()*6, r:.5+rnd()*.5}));
+  const sparks = Array.from({length:184}, () => ({x:rnd(), y:.54+rnd()*.24, f:1+rnd()*2.5, p:rnd()*6}));
+
+  function resize(){
+    cell = Math.max(6, Math.round(Math.min(innerWidth, innerHeight) / 95));
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    cols = Math.ceil(innerWidth / cell); rows = Math.ceil(innerHeight / cell);
+    off.width = cols; off.height = rows;
+    k = rows / 100; W = cols / k;
+  }
+  addEventListener('resize', resize); resize();
+
+  const hsl = (h,s,l,a=1) => `hsla(${h},${s}%,${l}%,${a})`;
+  let swingDeg = 0;
+
+  function scene(t){
+    o.setTransform(k,0,0,k,0,0);
+    let g = o.createLinearGradient(0,0,0,50);
+    g.addColorStop(0,'#3a1706'); g.addColorStop(.55,'#c8742a'); g.addColorStop(1,'#efdcae');
+    o.fillStyle = g; o.fillRect(0,0,W,52);
+    // far hills
+    o.fillStyle = '#7c8a5c'; o.beginPath(); o.ellipse(W*.52,56,W*.3,26,0,Math.PI,0); o.fill();
+    o.fillStyle = '#2f5a2a'; o.fillRect(W*.3,48,W*.45,8);
+    // lake
+    g = o.createLinearGradient(0,52,0,80); g.addColorStop(0,'#3d8fb0'); g.addColorStop(1,'#1d5f83');
+    o.fillStyle = g; o.fillRect(0,52,W,28);
+    for(let i=0;i<34;i++){
+      const y = 53 + (i*7.3 % 26), x = (i*37.7 % 100)/100*W;
+      o.fillStyle = `rgba(255,255,255,${.08+.12*Math.sin(t*1.3+i)})`;
+      o.fillRect(x, y, 6+(i%5)*3, .7);
+    }
+    // grass
+    g = o.createLinearGradient(0,78,0,100); g.addColorStop(0,'#d6c443'); g.addColorStop(1,'#5a6420');
+    o.fillStyle = g; o.fillRect(0,78,W,22);
+    o.fillStyle = 'rgba(30,45,15,.7)'; o.beginPath(); o.ellipse(W*.4,93,W*.28,10,0,0,7); o.fill();
+    // trunk (right)
+    o.fillStyle = '#22140c'; o.beginPath();
+    o.moveTo(W,0); o.lineTo(W-W*.13,0); o.quadraticCurveTo(W-W*.15,40,W-W*.12,84); o.lineTo(W,86); o.fill();
+    // canopy blobs
+    for(const b of blobs){
+      const x = b.x*W + Math.sin(t*.6+b.p)*.8, y = b.y*100 + Math.cos(t*.5+b.p)*.5;
+      o.fillStyle = hsl(b.h,90,b.l,.85); o.beginPath(); o.arc(x,y,b.r,0,7); o.fill();
+    }
+    // willow strands
+    for(const s of strands){
+      const x = s.x*W, sw = Math.sin(t*.9+s.p)*1.4;
+      o.strokeStyle = hsl(s.h,95,50+8*Math.sin(s.p),.9); o.lineWidth = 1.1;
+      o.beginPath(); o.moveTo(x,18); o.quadraticCurveTo(x+sw*.5,18+s.len*.5,x+sw,18+s.len); o.stroke();
+    }
+    // swing
+    const a = .22*Math.sin(t*1.1), px = W*.5, py = 24, L = 44, gap = 9;
+    swingDeg = a*180/Math.PI;
+    o.strokeStyle = '#e9dcc0'; o.lineWidth = .55;
+    for(const d of [-gap,gap]){
+      o.beginPath(); o.moveTo(px+d,py); o.lineTo(px+d+Math.sin(a)*L, py+Math.cos(a)*L); o.stroke();
+    }
+    o.save(); o.translate(px+Math.sin(a)*L, py+Math.cos(a)*L); o.rotate(-a);
+    o.fillStyle = '#d8c9a4'; o.fillRect(-gap-3,0,gap*2+6,1.8); o.restore();
+    // leaves
+    for(const l of leaves){
+      const y = ((l.y + t*l.s) % 1.1) * 100, x = (l.x*W + Math.sin(t*.8+l.p)*5 + t*1.2) % W;
+      o.fillStyle = hsl(22+l.p*4,95,52,.95); o.beginPath(); o.ellipse(x,y,l.r*1.4,l.r*.7,t+l.p,0,7); o.fill();
+    }
+    // sparkles
+    for(const s of sparks){
+      const v = Math.max(0, Math.sin(t*s.f+s.p))**10;
+      if(v < .05) continue;
+      o.fillStyle = `rgba(255,255,255,${v})`; o.fillRect(s.x*W, s.y*100, .9, .9);
+    }
+  }
+
+  const sparkCount = () => sparks.filter(s => Math.sin(performance.now()/1000*s.f+s.p) > .5).length;
+  let t0 = performance.now(), running = false, last = 0, frame = 0;
+  const elT = document.getElementById('t'), elSp = document.getElementById('sp'),
+        elLv = document.getElementById('lv'), elSw = document.getElementById('sw');
+  elLv.textContent = leaves.length;
+
+  function draw(now){
+    requestAnimationFrame(draw);
+    if(now - last < 33) return; last = now;
+    const t = (now - t0) / 1000;
+    scene(t);
+    const d = o.getImageData(0,0,cols,rows).data;
+    ctx.fillStyle = '#120804'; ctx.fillRect(0,0,innerWidth,innerHeight);
+    const r = cell * .43;
+    for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+      const i = (y*cols+x)*4;
+      ctx.fillStyle = `rgb(${d[i]},${d[i+1]},${d[i+2]})`;
+      ctx.beginPath(); ctx.arc(x*cell+cell/2, y*cell+cell/2, r, 0, 7); ctx.fill();
+    }
+    if(++frame % 6 === 0){
+      elT.textContent = t.toFixed(2).padStart(5,'0');
+      elSp.textContent = sparkCount(); elSw.textContent = swingDeg.toFixed(1);
+    }
+  }
+  requestAnimationFrame(draw);
+
+  // ---- typography script ----
+  const term = document.getElementById('term');
+  const script = [
+    {code:true, lines:['// for Bani','const world = "Bani";','const me = "the one who hurt you";']},
+    {code:true, lines:['if (world.isHurting) {','  sorry(everything, { really: true });','  // every word. every night. every time.','}']},
+    {big:true, lines:['I’m sorry, Bani.','For every time I hurt you.']},
+    {big:true, lines:['You are my world.','Not a part of it. All of it.']},
+    {code:true, lines:['while (alive) {','  love(world);','  choose(world);','  // no exceptions','}']},
+    {big:true, lines:['I will love you','till my last breath.']},
+    {big:true, lines:['Bani,','I’m sorry.','I love you so much.']}
+  ];
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  function hl(s){
+    s = esc(s);
+    if(/^\s*\/\//.test(s)) return '<span class="c">'+s+'</span>';
+    return s.replace(/("[^"]*")/g,'<span class="s">$1</span>')
+            .replace(/\b(const|if|while|true)\b/g,'<span class="k">$1</span>')
+            .replace(/\b(sorry|love|choose)\b(?=\()/g,'<span class="n">$1</span>');
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let token = 0;
+  async function play(){
+    const my = ++token; t0 = performance.now();
+    document.getElementById('replay').style.display = 'none';
+    for(let si=0; si<script.length; si++){
+      const sc = script[si]; term.className = sc.big ? 'big' : '';
+      let shown = [];
+      for(const line of sc.lines){
+        let cur = '';
+        for(const ch of line){
+          if(my !== token) return;
+          cur += ch;
+          term.innerHTML = shown.map(l => sc.code ? hl(l) : esc(l)).join('\n') + (shown.length?'\n':'') +
+            (sc.code ? hl(cur) : esc(cur)) + '<span class="caret"></span>';
+          await sleep(sc.big ? 75 : 38);
+        }
+        shown.push(line); await sleep(sc.big ? 450 : 250);
+      }
+      const last = si === script.length - 1;
+      if(last){ term.innerHTML = shown.map(esc).join('\n') + '<span class="caret"></span>'; break; }
+      await sleep(sc.big ? 2200 : 1500);
+    }
+    document.getElementById('replay').style.display = 'block';
+  }
+  document.getElementById('go').onclick = () => {
+    document.getElementById('start').classList.add('gone'); play();
+  };
+  document.getElementById('replay').onclick = play;
+})();
+</script>
+</body>
+</html>
